@@ -47,9 +47,7 @@ def _parse_document(text: str) -> dict[str, Any]:
             raise SpecError(f"spec is neither valid JSON nor YAML: {exc}") from exc
 
 
-def load_spec(
-    source: str | Path, *, follow_redirects: bool = True
-) -> list[Endpoint]:
+def load_spec(source: str | Path, *, follow_redirects: bool = True) -> list[Endpoint]:
     """加载 OpenAPI 文档 (路径或 URL) 并归一化接口列表。"""
     return load_spec_from_dict(read_source(source, follow_redirects=follow_redirects))
 
