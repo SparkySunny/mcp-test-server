@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "test-server": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "C:/path/to/mcp-test-server",
+        "run",
+        "mcp-test-server"
+      ]
+    }
+  }
+}
