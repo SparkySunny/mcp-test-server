@@ -24,11 +24,11 @@ class SpecError(ValueError):
     """文档不是可用的 OpenAPI 3.x 规范时抛出。"""
 
 
-def read_source(source: str | Path) -> dict[str, Any]:
+def read_source(source: str | Path, *, follow_redirects: bool = True) -> dict[str, Any]:
     """从本地文件路径或 http(s) URL 读取规范文档。"""
     text = str(source)
     if text.startswith(("http://", "https://")):
-        response = httpx.get(text, timeout=20.0, follow_redirects=True)
+        response = httpx.get(text, timeout=20.0, follow_redirects=follow_redirects)
         response.raise_for_status()
         return _parse_document(response.text)
     path = Path(text)
@@ -47,9 +47,11 @@ def _parse_document(text: str) -> dict[str, Any]:
             raise SpecError(f"spec is neither valid JSON nor YAML: {exc}") from exc
 
 
-def load_spec(source: str | Path) -> list[Endpoint]:
+def load_spec(
+    source: str | Path, *, follow_redirects: bool = True
+) -> list[Endpoint]:
     """加载 OpenAPI 文档 (路径或 URL) 并归一化接口列表。"""
-    return load_spec_from_dict(read_source(source))
+    return load_spec_from_dict(read_source(source, follow_redirects=follow_redirects))
 
 
 def load_spec_from_dict(data: dict[str, Any]) -> list[Endpoint]:

@@ -28,6 +28,7 @@ from mcp_test_server.openapi import SpecError, load_spec
 from mcp_test_server.report import render_markdown
 from mcp_test_server.runner import Executor
 from mcp_test_server.state import TestSession, get_session
+from mcp_test_server.targets import TargetNotAllowedError, active_allowlist, check_target
 
 logger = logging.getLogger(__name__)
 
@@ -59,8 +60,25 @@ def create_server() -> MCPServer:
         source: str, base_url: str = "", headers: dict[str, str] | None = None
     ) -> str:
         session = get_session()
+        # 出站地址全部过白名单 (配置了 MCP_TEST_ALLOWED_TARGETS 时):
+        # 文档 URL 与被测服务地址都是模型可控输入,先检后取,拒绝不发起请求
         try:
-            endpoints = load_spec(source)
+            allowlisted = active_allowlist() is not None
+        except TargetNotAllowedError as exc:
+            raise ToolError(f"白名单配置无法解析: {exc}") from exc
+        if allowlisted and source.startswith(("http://", "https://")):
+            try:
+                check_target(source)
+            except TargetNotAllowedError as exc:
+                raise ToolError(f"文档地址被拒绝: {exc}") from exc
+        if base_url:
+            try:
+                check_target(base_url)
+            except TargetNotAllowedError as exc:
+                raise ToolError(f"被测服务地址被拒绝: {exc}") from exc
+        try:
+            # 白名单生效时不跟随重定向,防止「白名单内地址 302 → 内网」绕过
+            endpoints = load_spec(source, follow_redirects=not allowlisted)
         except SpecError as exc:
             raise ToolError(f"文档加载失败: {exc}") from exc
         except httpx.HTTPError as exc:
@@ -154,6 +172,10 @@ def create_server() -> MCPServer:
             raise ToolError("尚未加载文档,请先调用 load_spec")
         if not session.base_url:
             raise ToolError("未指定被测服务地址,请在 load_spec 时传入 base_url")
+        try:  # 复查白名单:环境变量可能在加载后被收紧
+            check_target(session.base_url)
+        except TargetNotAllowedError as exc:
+            raise ToolError(f"被测服务地址被拒绝: {exc}") from exc
 
         targets = _select_endpoints(session, endpoint)
         keys = {t.key for t in targets}
