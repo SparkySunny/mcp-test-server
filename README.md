@@ -133,6 +133,46 @@ Claude / Cursor 等 AI 客户端
 - MCP Python SDK `mcp>=2.3`,标准 stdio 传输
 - Python 3.10+
 
+## 安全:出站目标白名单
+
+工具参数中的文档 URL 与被测服务地址是模型可控输入。恶意或被注入的文档/提示
+可以让服务器对任意地址发起请求 (SSRF),例如云元数据接口或内网服务。
+个人本地使用影响有限;当服务器被共享或暴露给不完全可信的模型时,请配置
+环境变量 `MCP_TEST_ALLOWED_TARGETS` 限定可访问目标:
+
+```json
+{
+  "mcpServers": {
+    "mcp-test-server": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/mcp-test-server", "run", "mcp-test-server"],
+      "env": {
+        "MCP_TEST_ALLOWED_TARGETS": "http://127.0.0.1:8000, https://*.api.example.com"
+      }
+    }
+  }
+}
+```
+
+条目以逗号或空白分隔,支持四种写法:
+
+| 写法 | 匹配范围 |
+| --- | --- |
+| `api.example.com` | 该主机,任意 scheme / 端口 |
+| `127.0.0.1:8000` | 该主机 + 端口 (IPv6 需带方括号,如 `[::1]:8000`) |
+| `https://api.example.com` | 指定 scheme 的该主机,任意端口 |
+| `*.example.com` | 该域任意子域 (裸域需单独列出) |
+
+行为要点:
+
+- **未设置时不限制** —— 面向本地开发;共享环境务必配置
+- 检查发生在发起请求**之前**:`load_spec` 校验文档 URL 与被测服务地址,
+  `run_tests` 执行前复查 (环境变量中途收紧同样生效)
+- 白名单生效期间拉取文档**不跟随重定向**,防止「白名单内地址 302 → 内网」绕过
+- 默认端口归一化:`example.com:80` 与 `http://example.com/x` 视为同一目标
+- 白名单条目本身写错时快速失败 (所有出站请求被拒绝),避免配置错误静默放行
+- `http://允许域@内网地址/` 形式的 userinfo 伪装不生效,按真实主机匹配
+
 ## 开发
 
 ```bash
@@ -141,8 +181,8 @@ ruff format --check . && ruff check .
 pytest --cov
 ```
 
-测试套件覆盖:OpenAPI 解析、规则生成、执行器断言、工具函数 (注入 MockTransport),
-以及基于内存会话的真实 MCP 协议端到端链路。
+测试套件覆盖:OpenAPI 解析、规则生成、执行器断言、工具函数 (注入 MockTransport)、
+出站目标白名单,以及基于内存会话的真实 MCP 协议端到端链路。
 
 ## 许可证
 
